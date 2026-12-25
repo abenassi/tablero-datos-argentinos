@@ -99,7 +99,6 @@ En `filtros`, `periodo` y `series` prenden o apagan los botones del tablero (`s�
 | `emae` | Actividad económica | INDEC |
 | `ipi` | Producción industrial | INDEC |
 | `isac` | Construcción | INDEC |
-| `ventas_supermercados` | Ventas de supermercados, a precios constantes | INDEC |
 | `exportaciones`, `importaciones`, `saldo_comercial` | Comercio exterior, en millones de dólares | INDEC |
 | `desempleo`, `empleo` | Tasas de desempleo y de empleo, por trimestre | INDEC |
 | `salarios` | Índice de salarios | INDEC |
@@ -139,6 +138,7 @@ Entrá a **Actions** y abrí la última corrida: el motivo está escrito en cast
 | No reconoce tu clave | Copiala de nuevo de tu panel. En **Settings** → **Secrets and variables** → **Actions**, tocá el lápiz al lado del secreto y pegala |
 | Se agotó el cupo | Esperá a la fecha que dice, sacá algún gráfico o pasate a un plan con más consultas |
 | No existe la serie | Revisá el `id` en `tablero.yml` |
+| Llegaron menos datos que los guardados | Casi siempre es pasajero. Si el cambio es correcto, borrá el CSV que nombra y volvé a correr |
 | No pude leer `tablero.yml` | Mirá el renglón que indica: suele ser un espacio de más o de menos |
 | Falta prender la página | Hacé el [paso 3](#3-prendé-la-página) y volvé a correr la actualización |
 

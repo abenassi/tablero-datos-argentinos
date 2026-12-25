@@ -1,5 +1,10 @@
 {
   "inflacion-mensual": {
+    "pedido": {
+      "desde": "2017-01-01",
+      "calculo": "valor",
+      "frecuencia": null
+    },
     "frecuencia": "mensual",
     "series": [
       {
@@ -9,12 +14,18 @@
         "descripcion": "Inflación mensual: variación % del IPC nivel general nacional (INDEC), calculada sobre el índice «IPC. Nivel General Nacional. Base dic 2016. Mensual.»",
         "fuente": "INDEC",
         "unidad": "Variación mensual %",
-        "ultimo_dato": "2026-11-01"
+        "frecuencia": "mensual",
+        "ultimo_dato": "2026-11-01",
+        "estado": null
       }
-    ],
-    "actualizado": "2026-12-24"
+    ]
   },
   "exportaciones-e-importaciones": {
+    "pedido": {
+      "desde": "2015-01-01",
+      "calculo": "valor",
+      "frecuencia": null
+    },
     "frecuencia": "mensual",
     "series": [
       {
@@ -24,7 +35,9 @@
         "descripcion": "Exportaciones totales. En millones de dólares.",
         "fuente": "INDEC",
         "unidad": "Millones de dólares",
-        "ultimo_dato": "2026-11-01"
+        "frecuencia": "mensual",
+        "ultimo_dato": "2026-11-01",
+        "estado": null
       },
       {
         "id": "importaciones",
@@ -33,12 +46,18 @@
         "descripcion": "Importaciones totales. En millones de dólares.",
         "fuente": "INDEC",
         "unidad": "Millones de dólares",
-        "ultimo_dato": "2026-11-01"
+        "frecuencia": "mensual",
+        "ultimo_dato": "2026-11-01",
+        "estado": null
       }
-    ],
-    "actualizado": "2026-12-24"
+    ]
   },
   "desempleo": {
+    "pedido": {
+      "desde": "2016-04-01",
+      "calculo": "valor",
+      "frecuencia": null
+    },
     "frecuencia": "trimestral",
     "series": [
       {
@@ -48,9 +67,10 @@
         "descripcion": "Tasa de desempleo total. En porcentaje.",
         "fuente": "INDEC",
         "unidad": "Porcentaje",
-        "ultimo_dato": "2026-07-01"
+        "frecuencia": "trimestral",
+        "ultimo_dato": "2026-07-01",
+        "estado": null
       }
-    ],
-    "actualizado": "2026-12-24"
+    ]
   }
 }

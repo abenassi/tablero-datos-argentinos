@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.parse
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,7 +43,7 @@ class Servicio(http.server.BaseHTTPRequestHandler):
         if codigo == 302:
             self.send_header("Location", "/otro?ids=a")
         self.end_headers()
-        self.wfile.write(json.dumps(cuerpo).encode())
+        self.wfile.write(cuerpo if isinstance(cuerpo, bytes) else json.dumps(cuerpo).encode())
 
     def log_message(self, *_):
         pass
@@ -65,10 +66,10 @@ class Datos(unittest.TestCase):
         self.addCleanup(carpeta.cleanup)
         self.carpeta = carpeta.name
 
-    def correr(self, conf, hoy="2026-03-01"):
+    def correr(self, conf):
         self.salida = io.StringIO()
         with contextlib.redirect_stdout(self.salida):
-            return actualizar_datos.actualizar(conf, CLAVE, self.carpeta, hoy=hoy, esperar=lambda _s: None)
+            return actualizar_datos.actualizar(conf, CLAVE, self.carpeta, esperar=lambda _s: None)
 
     def leer(self, nombre):
         with open(os.path.join(self.carpeta, nombre), encoding="utf-8") as f:
@@ -102,7 +103,7 @@ class Datos(unittest.TestCase):
         ):
             with self.subTest(codigo):
                 Servicio.respuestas, Servicio.pedidos = {"a": (codigo, cuerpo)}, []
-                errores = self.correr(conf, hoy="2026-04-01")
+                errores = self.correr(conf)
                 self.assertEqual(len(errores), 1)
                 self.assertIn(esperado, errores[0])
                 self.assertNotIn("ref=", errores[0])
@@ -134,14 +135,60 @@ class Datos(unittest.TestCase):
     def test_sin_datos_nuevos_no_cambia_nada(self):
         self.correr(config(("Uno", ["a"])))
         antes = self.foto()
-        self.correr(config(("Uno", ["a"])), hoy="2026-04-01")
+        self.correr(config(("Uno", ["a"])))
         self.assertEqual(self.foto(), antes)
 
     def test_reintenta_lo_pasajero(self):
         Servicio.respuestas["a"] = [(503, {}), (429, {}), (200, {"series": [bloque("a")]})]
         self.assertEqual(self.correr(config(("Uno", ["a"]))), [])
-        Servicio.respuestas["a"] = (500, {})
-        self.assertIn("código 500", self.correr(config(("Uno", ["a"])))[0])
+        Servicio.respuestas["a"] = (503, {})
+        self.assertIn("código 503", self.correr(config(("Uno", ["a"])))[0])
+
+    def test_un_500_o_una_respuesta_deforme_es_solo_de_ese_grafico(self):
+        sin_fecha = bloque("a")
+        sin_fecha["datos"] = [{"valor": 1}]
+        for r, esperado in (((504, {}), "código 504"), ((200, {"series": [sin_fecha]}), "forma esperada")):
+            with self.subTest(esperado):
+                Servicio.respuestas["a"] = r
+                errores = self.correr(config(("Uno", ["a"]), ("Dos", ["b"])))
+                self.assertEqual(len(errores), 1)
+                self.assertIn(esperado, errores[0])
+                self.assertIn("dos", json.loads(self.leer("series.json")))
+
+    def test_un_200_ilegible_se_reintenta_y_no_culpa_a_la_configuracion(self):
+        Servicio.respuestas["a"] = [(200, b"<html>mantenimiento"), (200, {"otra": 1}), (200, {"series": [bloque("a")]})]
+        self.assertEqual(self.correr(config(("Uno", ["a"]))), [])
+        Servicio.respuestas["a"] = (200, b"{")
+        self.assertIn("llegó incompleta", self.correr(config(("Uno", ["a"])))[0])
+
+    def test_menos_datos_que_antes_no_pisan_los_buenos(self):
+        conf = config(("Uno", ["a"]))
+        self.correr(conf)
+        antes = self.foto()
+        corta = bloque("a")
+        corta["datos"] = corta["datos"][:1]
+        Servicio.respuestas["a"] = (200, {"series": [corta]})
+        self.assertIn("menos datos", self.correr(conf)[0])
+        self.assertEqual(self.foto(), antes)
+        os.remove(os.path.join(self.carpeta, "uno.csv"))
+        self.assertEqual(self.correr(conf), [])
+
+    def test_avisa_serie_discontinuada_y_atrasada(self):
+        Servicio.respuestas["a,b"] = (200, {"series": [bloque("a", activa=False), bloque("b", activa=True, dato_atrasado=True)]})
+        self.correr(config(("Uno", ["a", "b"])))
+        self.assertIn("dejó de publicar «a»", self.salida.getvalue())
+        self.assertIn("«b» está atrasada", self.salida.getvalue())
+        ficha = json.loads(self.leer("series.json"))["uno"]
+        self.assertEqual([s["estado"] for s in ficha["series"]], ["discontinuada", "atrasada"])
+
+    def test_frecuencia_de_los_datos_y_no_la_pedida(self):
+        Servicio.respuestas["t,m"] = (200, {"series": [bloque("t", frecuencia_original="trimestral"), bloque("m")]})
+        self.correr(config(("Uno", ["t", "m"])))
+        ficha = json.loads(self.leer("series.json"))["uno"]
+        self.assertEqual((ficha["frecuencia"], ficha["series"][0]["frecuencia"]), ("mensual", "trimestral"))
+        g = {"frecuencia": "mensual"}
+        self.assertEqual(actualizar_datos.frecuencia_de(g, {"frecuencia_original": "trimestral"}), "trimestral")
+        self.assertEqual(actualizar_datos.frecuencia_de({"frecuencia": "anual"}, {"frecuencia_original": "mensual"}), "anual")
 
     def test_no_sigue_redirecciones_con_la_clave(self):
         Servicio.respuestas["a"] = (302, {})
@@ -185,7 +232,10 @@ class SinClave(unittest.TestCase):
         codigo, texto = self.correr(GITHUB_EVENT_NAME="schedule", GITHUB_REPOSITORY="ana/tablero")
         self.assertEqual(codigo, 1)
         self.assertIn("Falta tu clave", texto)
-        self.assertEqual(self.correr(GITHUB_EVENT_NAME="schedule", GITHUB_REPOSITORY=actualizar_datos.PLANTILLA)[0], 0)
+
+    def test_sin_clave_y_con_un_grafico_nuevo_falla_tambien_en_el_push(self):
+        with unittest.mock.patch.object(configuracion, "leer", return_value=config(("Gráfico nuevo", ["a"]))):
+            self.assertEqual(self.correr(GITHUB_EVENT_NAME="push")[0], 1)
 
     def test_clave_pegada_con_un_salto_de_renglon(self):
         codigo, texto = self.correr(ARGENTINA_DATA_API_KEY="abc\ndef")
@@ -214,14 +264,16 @@ class Configuracion(unittest.TestCase):
         g = lambda c: c["graficos"][0]
         self.assertIn("no conozco el campo «colores»", self.error(lambda c: g(c).update(colores=1)))
         self.assertIn("Las opciones son: linea, barras", self.error(lambda c: g(c).update(tipo="torta")))
-        self.assertIn("«desde» va como", self.error(lambda c: g(c).update(desde="01/02/2020")))
+        self.assertIn("generá una clave nueva", self.error(lambda c: c.update(ARGENTINA_DATA_API_KEY="x")))
+        self.assertIn("no es una fecha válida", self.error(lambda c: g(c).update(desde="01/02/2020")))
         self.assertIn("mismo título", self.error(lambda c: c["graficos"].append(g(c))))
         self.assertIn("generá una clave nueva", self.error(lambda c: c.update(clave="x")))
         self.assertIn("el máximo es 8", self.error(lambda c: g(c).update(series=[{"id": str(i)} for i in range(9)])))
         self.assertIn("al menos una serie", self.error(lambda c: g(c).pop("series")))
 
     def test_yaml_roto(self):
-        for texto, esperado in (("titulo: a: b\n", "renglón 1"), ("titulo: a\ntitulo: b\n", "«titulo» está repetido"), ("", "esperaba campos")):
+        for texto, esperado in (("titulo: a: b\n", "renglón 1"), ("titulo: a\ntitulo: b\n", "«titulo» está repetido"), ("", "esperaba campos"),
+                                ("titulo: a\ngraficos:\n  - titulo: b\n    desde: 2016-31-04\n    series:\n      - id: a\n", "2016-31-04")):
             with self.subTest(texto), tempfile.NamedTemporaryFile("w", suffix=".yml", encoding="utf-8") as f:
                 f.write(texto)
                 f.flush()
