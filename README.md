@@ -16,9 +16,9 @@ Necesitás una cuenta de [GitHub](https://github.com/signup) y una de
 
 ### 1. Copiá la plantilla
 
-Arriba en esta página, tocá el botón verde **Use this template** y después **Create a new repository**.
-
-![Dónde está el botón Use this template](docs/paso-1.png)
+Con tu sesión de GitHub iniciada, abrí
+**[Crear mi tablero desde esta plantilla](https://github.com/new?template_name=tablero-datos-argentinos&template_owner=abenassi)**.
+(Es lo mismo que el botón verde **Use this template** → **Create a new repository** de arriba, que solo aparece con la sesión iniciada.)
 
 - **Repository name:** el nombre que quieras, por ejemplo `mi-tablero`. Va a ser parte de la dirección.
 - **Public:** dejalo público. La página gratis de GitHub solo funciona en repos públicos.
