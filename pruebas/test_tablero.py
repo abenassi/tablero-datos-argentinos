@@ -109,6 +109,16 @@ class Datos(unittest.TestCase):
                 self.assertEqual(len(Servicio.pedidos), 1)  # no sigue gastando
                 self.assertEqual(self.foto(), antes)
 
+    def test_sacar_un_grafico_borra_su_csv_solo_si_todo_salio_bien(self):
+        self.correr(config(("Uno", ["a"])))
+        antes = self.foto()
+        Servicio.respuestas["b"] = [(401, {})]
+        self.correr(config(("Dos", ["b"])))
+        self.assertEqual(self.foto(), antes)
+        Servicio.respuestas = {}
+        self.assertEqual(self.correr(config(("Dos", ["b"]))), [])
+        self.assertEqual(sorted(self.foto()), ["dos.csv", "series.json"])
+
     def test_una_serie_mal_escrita_no_frena_a_las_demas(self):
         conf = config(("Uno", ["a"]), ("Dos", ["b"]))
         self.correr(conf)
