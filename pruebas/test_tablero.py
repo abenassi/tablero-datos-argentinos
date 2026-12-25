@@ -173,6 +173,16 @@ class Datos(unittest.TestCase):
         os.remove(os.path.join(self.carpeta, "uno.csv"))
         self.assertEqual(self.correr(conf), [])
 
+    def test_una_sola_serie_que_pierde_datos_tambien_frena(self):
+        conf = config(("Uno", ["a", "b"]))
+        self.correr(conf)
+        antes = self.foto()
+        b = bloque("b")
+        b["datos"] = b["datos"][1:]
+        Servicio.respuestas["a,b"] = (200, {"series": [bloque("a"), b]})
+        self.assertIn("menos datos", self.correr(conf)[0])
+        self.assertEqual(self.foto(), antes)
+
     def test_avisa_serie_discontinuada_y_atrasada(self):
         Servicio.respuestas["a,b"] = (200, {"series": [bloque("a", activa=False), bloque("b", activa=True, dato_atrasado=True)]})
         self.correr(config(("Uno", ["a", "b"])))
@@ -235,6 +245,10 @@ class SinClave(unittest.TestCase):
 
     def test_sin_clave_y_con_un_grafico_nuevo_falla_tambien_en_el_push(self):
         with unittest.mock.patch.object(configuracion, "leer", return_value=config(("Gráfico nuevo", ["a"]))):
+            self.assertEqual(self.correr(GITHUB_EVENT_NAME="push")[0], 1)
+        cambiado = configuracion.leer()
+        cambiado["graficos"][-1]["series"][0]["id"] = "empleo"
+        with unittest.mock.patch.object(configuracion, "leer", return_value=cambiado):
             self.assertEqual(self.correr(GITHUB_EVENT_NAME="push")[0], 1)
 
     def test_clave_pegada_con_un_salto_de_renglon(self):

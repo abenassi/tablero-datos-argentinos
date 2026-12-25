@@ -140,7 +140,7 @@ def validar(crudo):
             "titulo": titulo,
             "nota": _texto(g, "nota", donde, obligatorio=False),
             "tipo": _opcion(g, "tipo", TIPOS, "linea", donde),
-            "desde": _fecha(g.get("desde", "2016-01-01"), donde),
+            "desde": _fecha(g.get("desde") or "2016-01-01", donde),
             "calculo": _opcion(g, "calculo", tuple(CALCULOS), "valor", donde),
             "frecuencia": _opcion(g, "frecuencia", FRECUENCIAS, None, donde),
             "series": lista,

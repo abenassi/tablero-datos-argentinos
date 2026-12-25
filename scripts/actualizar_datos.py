@@ -115,7 +115,7 @@ def consultar(grafico, clave, esperar=time.sleep):
             if e.code != 429 and e.code < 500:
                 detalle = str(datos.get("error") or datos.get("message") or "")
                 if detalle.startswith("No se encontró ninguna"):
-                    return {"no_encontradas": [s["id"] for s in grafico["series"]]}
+                    return {"no_encontradas": [s["id"] for s in grafico["series"]], "warnings": [detalle]}
                 raise FallaDeGrafico(detalle or f"la consulta fue rechazada (código {e.code}).") from None
             motivo = f"el servicio respondió con el código {e.code}"
         except RespuestaIlegible:
@@ -197,7 +197,7 @@ def armar(grafico, bloques):
     for fecha in sorted(filas):
         escritor.writerow([fecha, *filas[fecha]])
     ficha = {
-        "pedido": {c: grafico[c] for c in ("desde", "calculo", "frecuencia")},
+        "pedido": pedido_de(grafico),
         "frecuencia": min((frecuencia_de(grafico, b) for b in bloques), key=FRECUENCIAS.index),
         "series": [{
             "id": s["id"],
@@ -228,6 +228,16 @@ def _escribir(ruta, texto):
     os.replace(ruta + ".nuevo", ruta)
 
 
+def pedido_de(grafico):
+    return {c: grafico[c] for c in ("desde", "calculo", "frecuencia")}
+
+
+def datos_por_serie(texto):
+    """Cuántos datos trae cada columna de un CSV."""
+    filas = list(csv.reader(io.StringIO(texto)))[1:]
+    return [sum(1 for celda in columna if celda) for columna in list(zip(*filas))[1:]]
+
+
 def controlar_retroceso(grafico, anterior, texto_anterior, texto, ficha):
     """Una respuesta con menos datos que la guardada, para el mismo pedido, no la pisa."""
     if not anterior or not texto_anterior or anterior.get("pedido") != ficha["pedido"]:
@@ -240,7 +250,8 @@ def controlar_retroceso(grafico, anterior, texto_anterior, texto, ficha):
             avisar("warning", f"Gráfico «{grafico['titulo']}»: «{b['id']}» ahora trae otra serie: «{b['descripcion']}» ({b['serie_id']}). "
                               f"Antes era «{a['descripcion']}» ({a['serie_id']}).")
             return
-    if any(b["ultimo_dato"] < a["ultimo_dato"] for a, b in zip(antes, ahora)) or texto.count("\n") < 0.9 * texto_anterior.count("\n"):
+    menos = any(n < 0.9 * a for a, n in zip(datos_por_serie(texto_anterior), datos_por_serie(texto)))
+    if menos or any(b["ultimo_dato"] < a["ultimo_dato"] for a, b in zip(antes, ahora)):
         raise FallaDeGrafico("llegaron menos datos que los que ya estaban guardados, así que se conservan los anteriores. "
                              f"Si el cambio es correcto, borrá {CARPETA}/{grafico['archivo']}.csv y volvé a correr la actualización.")
 
@@ -317,7 +328,10 @@ def main():
     if not clave:
         # Un repo recién copiado trae los datos de ejemplo: ahí no hay nada que corregir todavía.
         indice = json.loads(_leer(os.path.join(CARPETA, INDICE)) or "{}")
-        completo = all(g["archivo"] in indice for g in config["graficos"])
+        completo = all(
+            g["archivo"] in indice and indice[g["archivo"]].get("pedido") == pedido_de(g)
+            and [s["id"] for s in indice[g["archivo"]]["series"]] == [s["id"] for s in g["series"]]
+            for g in config["graficos"])
         if os.environ.get("GITHUB_EVENT_NAME") == "push" and completo:
             avisar("notice", f"Todavía no hay clave: el tablero se publica con los datos guardados. Para actualizarlos, guardá tu clave en {DONDE_SECRETO}.")
             return 0
